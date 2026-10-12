@@ -1,3 +1,10 @@
+## [0.1.18](https://github.com/sadok-f/terraform-provider-searchstax/compare/v0.1.17...v0.1.18) (2026-10-12)
+
+
+### Bug Fixes
+
+* enhance import handling for custom jars and deployment users to avoid unnecessary restarts ([74c831e](https://github.com/sadok-f/terraform-provider-searchstax/commit/74c831eee4e7cbe5e246685a5c5a66c750e836f2))
+
 ## [0.1.17](https://github.com/sadok-f/terraform-provider-searchstax/compare/v0.1.16...v0.1.17) (2026-09-30)
 
 
