@@ -4,14 +4,15 @@ import (
 	"context"
 	"fmt"
 
+	"strings"
+	searchstaxClient "terraform-provider-searchstax/internal/client"
+
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"strings"
-	searchstaxClient "terraform-provider-searchstax/internal/client"
 )
 
 // Ensure the implementation satisfies the expected interfaces.
@@ -186,6 +187,15 @@ func (d *deploymentUserResource) Update(ctx context.Context, req resource.Update
 	accountName := plan.AccountName.ValueString()
 	deploymentUID := plan.DeploymentUID.ValueString()
 	username := plan.Username.ValueString()
+
+	// Freshly imported users have no password recorded (the API never returns
+	// it), so adopt the config value without resetting it on the live cluster
+	// (avoids an unwanted basic-auth restart right after import).
+	if state.Password.IsNull() {
+		plan.ID = types.StringValue(fmt.Sprintf("%s/%s/%s", accountName, deploymentUID, username))
+		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+		return
+	}
 
 	if !plan.Password.Equal(state.Password) {
 		if err := d.client.SetBasicAuthPassword(accountName, deploymentUID, searchstaxClient.SetBasicAuthPasswordRequest{

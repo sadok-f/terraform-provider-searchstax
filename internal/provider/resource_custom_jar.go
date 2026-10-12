@@ -82,6 +82,21 @@ func (r *customJarResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 
+	var state customJarResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// Freshly imported jars have no file_path/source_url recorded (the API
+	// doesn't return the local upload source), so adopt the config value
+	// without re-uploading the jar (avoids an unwanted restart right after import).
+	if state.FilePath.IsNull() && state.SourceURL.IsNull() {
+		plan.ID = types.StringValue(plan.AccountName.ValueString() + "/" + plan.DeploymentUID.ValueString() + "/" + plan.Name.ValueString())
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		return
+	}
+
 	if err := r.client.UploadCustomJar(plan.AccountName.ValueString(), plan.DeploymentUID.ValueString(), searchstaxClient.CustomJar{Name: plan.Name.ValueString(), FilePath: plan.FilePath.ValueString(), SourceURL: plan.SourceURL.ValueString()}); err != nil {
 		resp.Diagnostics.AddError("Error updating custom jar", err.Error())
 		return
