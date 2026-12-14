@@ -125,7 +125,10 @@ type RollingRestartResponse struct {
 	Queued  bool   `json:"queued"`
 }
 
-func (c *Client) RollingRestart(accountName, deploymentID string, reqBody RollingRestartRequest) (*RollingRestartResponse, error) {
+func (c *Client) RollingRestart(accountName, deploymentID string, reqBody RollingRestartRequest, waitTimeout time.Duration) (*RollingRestartResponse, error) {
+	if waitTimeout <= 0 {
+		return nil, fmt.Errorf("rolling restart wait timeout must be greater than zero")
+	}
 	rb, err := json.Marshal(reqBody)
 	if err != nil {
 		return nil, err
@@ -146,7 +149,7 @@ func (c *Client) RollingRestart(accountName, deploymentID string, reqBody Rollin
 	// Wait until the deployment is healthy again so the rolling restart is
 	// fully complete before returning (mirrors the reference Python module,
 	// which polls deployment-health until status == "OK").
-	if err := c.waitForDeploymentHealthy(accountName, deploymentID); err != nil {
+	if err := c.waitForDeploymentHealthy(accountName, deploymentID, waitTimeout); err != nil {
 		return nil, err
 	}
 
@@ -159,11 +162,10 @@ func (c *Client) RollingRestart(accountName, deploymentID string, reqBody Rollin
 // (health leaves the healthy state) before waiting for it to recover. It polls
 // every pollInterval and reports the deployment healthy when the status is
 // "OK" (real API) or "Healthy" (mock API).
-func (c *Client) waitForDeploymentHealthy(accountName, deploymentID string) error {
+func (c *Client) waitForDeploymentHealthy(accountName, deploymentID string, maxWait time.Duration) error {
 	const (
 		pollInterval = 10 * time.Second
 		startGrace   = 90 * time.Second // max wait for the restart to begin
-		maxWait      = 30 * time.Minute // max wait for the restart to finish
 	)
 
 	isHealthy := func() bool {
@@ -206,7 +208,7 @@ func (c *Client) waitForDeploymentHealthy(accountName, deploymentID string) erro
 		if time.Now().After(deadline) {
 			return fmt.Errorf("timed out after %s waiting for deployment %s to become healthy after rolling restart", maxWait, deploymentID)
 		}
-		time.Sleep(pollInterval)
+		time.Sleep(min(pollInterval, time.Until(deadline)))
 	}
 }
 

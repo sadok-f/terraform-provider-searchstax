@@ -25,12 +25,28 @@ For example, the {{ .SchemaMarkdown }} template can be used to replace manual sc
 
 - `solr` (Boolean)
 - `triggers` (Map of String) Arbitrary map of values that, when changed, initiates a rolling restart. Use it to trigger a single restart when the custom jar list changes.
+- `wait_timeout` (String) Maximum time to wait for deployment health to recover after a rolling restart. Must be a positive duration such as `"90m"` or `"2h"`. Defaults to `"30m"`. Excludes the restart API request and the initial start grace period (up to 90 seconds). Changing only this value does not initiate a restart.
 - `zookeeper` (Boolean)
 
 ### Read-Only
 
 - `id` (String) The ID of this resource.
 - `message` (String)
+
+## Large clusters
+
+Increase `wait_timeout` when a large cluster needs more than 30 minutes to become healthy:
+
+```hcl
+resource "searchstax_deployment_rolling_restart" "solr" {
+  account_name   = "my_account"
+  deployment_uid = "ss123456"
+  solr           = true
+  wait_timeout   = "90m"
+}
+```
+
+This controls provider-side health polling, not the SearchStax restart itself or the separate HTTP request timeout. A timeout does not cancel the restart in SearchStax; check deployment health before retrying. Ensure your CI job timeout allows enough time for the operation.
 
 ## Import
 

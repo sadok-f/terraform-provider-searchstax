@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	searchstaxClient "terraform-provider-searchstax/internal/client"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -20,6 +23,26 @@ func NewDeploymentRollingRestartResource() resource.Resource {
 }
 
 type deploymentRollingRestartResource struct{ client *searchstaxClient.Client }
+
+type rollingRestartTimeoutValidator struct{}
+
+func (v rollingRestartTimeoutValidator) Description(_ context.Context) string {
+	return `A positive duration, such as "30m", "90m", or "2h".`
+}
+
+func (v rollingRestartTimeoutValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v rollingRestartTimeoutValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	duration, err := time.ParseDuration(req.ConfigValue.ValueString())
+	if err != nil || duration <= 0 {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid rolling restart wait timeout", v.Description(ctx))
+	}
+}
 
 func (r *deploymentRollingRestartResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_deployment_rolling_restart"
@@ -32,6 +55,13 @@ func (r *deploymentRollingRestartResource) Schema(_ context.Context, _ resource.
 		"deployment_uid": schema.StringAttribute{Required: true},
 		"solr":           schema.BoolAttribute{Optional: true},
 		"zookeeper":      schema.BoolAttribute{Optional: true},
+		"wait_timeout": schema.StringAttribute{
+			Optional:    true,
+			Computed:    true,
+			Default:     stringdefault.StaticString("30m"),
+			Validators:  []validator.String{rollingRestartTimeoutValidator{}},
+			Description: "Maximum time to wait for deployment health to recover after a rolling restart. Must be a positive duration such as \"90m\" or \"2h\". Defaults to \"30m\". Excludes the restart API request and the initial start grace period (up to 90 seconds). Changing only this value does not initiate a restart.",
+		},
 		"triggers": schema.MapAttribute{
 			ElementType: types.StringType,
 			Optional:    true,
@@ -59,6 +89,11 @@ func (r *deploymentRollingRestartResource) Create(ctx context.Context, req resou
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	waitTimeout, err := time.ParseDuration(plan.WaitTimeout.ValueString())
+	if err != nil || waitTimeout <= 0 {
+		resp.Diagnostics.AddAttributeError(path.Root("wait_timeout"), "Invalid rolling restart wait timeout", `Expected a positive duration such as "90m" or "2h".`)
+		return
+	}
 	solr := true
 	zookeeper := false
 	if !plan.Solr.IsNull() {
@@ -70,7 +105,7 @@ func (r *deploymentRollingRestartResource) Create(ctx context.Context, req resou
 	out, err := r.client.RollingRestart(plan.AccountName.ValueString(), plan.DeploymentUID.ValueString(), searchstaxClient.RollingRestartRequest{
 		Solr:      solr,
 		Zookeeper: zookeeper,
-	})
+	}, waitTimeout)
 	if err != nil {
 		resp.Diagnostics.AddError("Error initiating rolling restart", err.Error())
 		return
@@ -128,6 +163,22 @@ func (r *deploymentRollingRestartResource) Update(ctx context.Context, req resou
 		return
 	}
 
+	if plan.AccountName.Equal(state.AccountName) &&
+		plan.DeploymentUID.Equal(state.DeploymentUID) &&
+		plan.Solr.Equal(state.Solr) &&
+		plan.Zookeeper.Equal(state.Zookeeper) &&
+		plan.Triggers.Equal(state.Triggers) {
+		plan.ID = state.ID
+		plan.Message = state.Message
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		return
+	}
+
+	waitTimeout, err := time.ParseDuration(plan.WaitTimeout.ValueString())
+	if err != nil || waitTimeout <= 0 {
+		resp.Diagnostics.AddAttributeError(path.Root("wait_timeout"), "Invalid rolling restart wait timeout", `Expected a positive duration such as "90m" or "2h".`)
+		return
+	}
 	solr := true
 	zookeeper := false
 	if !plan.Solr.IsNull() {
@@ -139,7 +190,7 @@ func (r *deploymentRollingRestartResource) Update(ctx context.Context, req resou
 	out, err := r.client.RollingRestart(plan.AccountName.ValueString(), plan.DeploymentUID.ValueString(), searchstaxClient.RollingRestartRequest{
 		Solr:      solr,
 		Zookeeper: zookeeper,
-	})
+	}, waitTimeout)
 	if err != nil {
 		resp.Diagnostics.AddError("Error initiating rolling restart", err.Error())
 		return
@@ -162,6 +213,7 @@ type deploymentRollingRestartResourceModel struct {
 	DeploymentUID types.String `tfsdk:"deployment_uid"`
 	Solr          types.Bool   `tfsdk:"solr"`
 	Zookeeper     types.Bool   `tfsdk:"zookeeper"`
+	WaitTimeout   types.String `tfsdk:"wait_timeout"`
 	Triggers      types.Map    `tfsdk:"triggers"`
 	Message       types.String `tfsdk:"message"`
 }
