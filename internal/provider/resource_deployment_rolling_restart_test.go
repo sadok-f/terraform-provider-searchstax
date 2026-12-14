@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -36,7 +35,7 @@ func TestRollingRestartTimeoutValidator(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var resp validator.StringResponse
-			rollingRestartTimeoutValidator{}.ValidateString(context.Background(), validator.StringRequest{
+			rollingRestartTimeoutValidator{}.ValidateString(t.Context(), validator.StringRequest{
 				Path: path.Root("wait_timeout"), ConfigValue: tc.value,
 			}, &resp)
 			if resp.Diagnostics.HasError() == tc.valid {
@@ -55,7 +54,7 @@ func (f restartTestTransport) RoundTrip(req *http.Request) (*http.Response, erro
 func TestRollingRestartResourceWaitTimeout(t *testing.T) {
 	for _, operation := range []string{"create", "update", "timeout-only update"} {
 		t.Run(operation, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			requests := 0
 			r := &deploymentRollingRestartResource{client: &searchstaxClient.Client{
 				HostURL: "https://searchstax.test",
