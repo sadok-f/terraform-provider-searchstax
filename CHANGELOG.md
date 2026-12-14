@@ -1,3 +1,10 @@
+## [0.1.20](https://github.com/sadok-f/terraform-provider-searchstax/compare/v0.1.19...v0.1.20) (2026-12-14)
+
+
+### Bug Fixes
+
+* replace context.Background() with t.Context() in rolling restart tests for improved test context handling ([926393e](https://github.com/sadok-f/terraform-provider-searchstax/commit/926393ef72d69e9e1d845c706d5570feb143fc0f))
+
 ## [0.1.19](https://github.com/sadok-f/terraform-provider-searchstax/compare/v0.1.18...v0.1.19) (2026-12-14)
 
 
