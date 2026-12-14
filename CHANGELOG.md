@@ -1,3 +1,10 @@
+## [0.1.19](https://github.com/sadok-f/terraform-provider-searchstax/compare/v0.1.18...v0.1.19) (2026-12-14)
+
+
+### Bug Fixes
+
+* add wait_timeout parameter to deployment rolling restart for improved health recovery management ([c6ffaf7](https://github.com/sadok-f/terraform-provider-searchstax/commit/c6ffaf73663626a57688866865a44007ebd29bc0))
+
 ## [0.1.18](https://github.com/sadok-f/terraform-provider-searchstax/compare/v0.1.17...v0.1.18) (2026-10-12)
 
 
